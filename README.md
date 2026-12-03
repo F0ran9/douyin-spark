@@ -181,6 +181,24 @@ python main.py --run-once --dry-run --headless --only 张三
 
 ## 工作原理与选择器
 
+### 浏览器从哪来（三层定位）
+
+Playwright 的 `channel="chrome"` / `"msedge"` **不查注册表**，它只是拿环境变量当根目录拼固定子路径，挨个判断存在：
+
+```
+LOCALAPPDATA | PROGRAMFILES | PROGRAMFILES(X86) | HOMEDRIVE\Program Files | HOMEDRIVE\Program Files (x86)
+   └─ + \Google\Chrome\Application\chrome.exe
+   └─ + \Microsoft\Edge\Application\msedge.exe
+```
+
+所以「装在 D 盘自定义目录」「绿色便携版」这类情况 `channel` 会直接找不到。本项目的启动顺序是：
+
+1. **内置 Chromium**（`_internal\ms-playwright\chromium-*\chrome-win*\chrome.exe`，零依赖版才有）
+2. **注册表定位**：读 `HKCU`/`HKLM`（含 `WOW6432Node`）的 `App Paths\chrome.exe`、`msedge.exe` 默认值，拿到真实路径交给 `executable_path`，**与盘符无关**
+3. `channel="chrome"` → `channel="msedge"` → Playwright 自带 Chromium
+
+日志会直接写明用了哪一层，例如 `使用系统 Chrome 内核（注册表定位：D:\Apps\Chrome\chrome.exe）`，排错先看这一行。
+
 Playwright 用 `launch_persistent_context` 起一个持久化浏览器资料（`data\profile-default`，登录态就存在这），打开私信页后按 DOM 操作：
 
 | 用途 | 选择器 |

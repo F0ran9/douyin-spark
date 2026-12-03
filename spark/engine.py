@@ -19,6 +19,44 @@ from .lock import ProfileLock
 from .message import render_message
 
 
+def system_browser_from_registry() -> tuple[str, str] | None:
+    """从注册表 App Paths 里读系统 Chrome / Edge 的真实路径。
+
+    为什么需要它：Playwright 的 channel 只把 LOCALAPPDATA / PROGRAMFILES /
+    PROGRAMFILES(X86) / HOMEDRIVE 当根目录拼接固定子路径，装在 D 盘自定义目录、
+    或绿色便携版一律找不到。而安装程序一定会写 App Paths，所以先查注册表更准。
+    """
+    if sys.platform != "win32":
+        return None
+    try:
+        import winreg
+    except ImportError:
+        return None
+
+    targets = [
+        ("Chrome", "chrome.exe"),
+        ("Edge", "msedge.exe"),
+    ]
+    roots = [
+        (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths"),
+        (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\App Paths"),
+        (winreg.HKEY_CURRENT_USER, r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths"),
+    ]
+    for label, exe in targets:
+        for hive, base in roots:
+            try:
+                with winreg.OpenKey(hive, base + "\\" + exe) as key:
+                    value, _ = winreg.QueryValueEx(key, "")
+            except OSError:
+                continue
+            if not value:
+                continue
+            exe_path = Path(str(value).strip('"'))
+            if exe_path.is_file():
+                return label, str(exe_path)
+    return None
+
+
 def bundled_chromium() -> str | None:
     """随程序携带的 Chromium（开箱即用版）；没有则返回 None，退回系统 Chrome/Edge。"""
     roots = []
@@ -365,6 +403,18 @@ class DouyinEngine:
                 started = True
             except Exception as exc:
                 self.log.warn("内置 Chromium 启动失败（%s），改试系统浏览器" % exc)
+
+        if not started:
+            found = system_browser_from_registry()
+            if found:
+                label, exe = found
+                try:
+                    self._ctx = self._pw.chromium.launch_persistent_context(
+                        executable_path=exe, **common)
+                    self.log.info("使用系统 %s 内核（注册表定位：%s）" % (label, exe))
+                    started = True
+                except Exception as exc:
+                    self.log.warn("注册表里的 %s 启动失败（%s），改试 channel" % (label, exc))
 
         if not started:
             try:
