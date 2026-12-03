@@ -4,6 +4,7 @@
 /logs/
 dist/
 dist_new/
+dist_bundle/
 build/
 *.spec.bak
 
