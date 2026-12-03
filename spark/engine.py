@@ -10,12 +10,33 @@
 from __future__ import annotations
 
 import random
+import sys
 import time
 from datetime import datetime
 from pathlib import Path
 
 from .lock import ProfileLock
 from .message import render_message
+
+
+def bundled_chromium() -> str | None:
+    """随程序携带的 Chromium（开箱即用版）；没有则返回 None，退回系统 Chrome/Edge。"""
+    roots = []
+    if getattr(sys, "frozen", False):
+        here = Path(sys.executable).resolve().parent
+        roots += [here / "_internal" / "ms-playwright", here / "ms-playwright"]
+        meipass = getattr(sys, "_MEIPASS", None)
+        if meipass:
+            roots.append(Path(meipass) / "ms-playwright")
+    for root in roots:
+        if not root.is_dir():
+            continue
+        for item in sorted(root.glob("chromium-*"), reverse=True):
+            for sub in ("chrome-win64", "chrome-win"):
+                exe = item / sub / "chrome.exe"
+                if exe.exists():
+                    return str(exe)
+    return None
 
 
 class EngineError(Exception):
@@ -334,17 +355,29 @@ class DouyinEngine:
             viewport={"width": 1366, "height": 900},
             slow_mo=int(self.cfg["engine"].get("slow_mo_ms", 0) or 0),
         )
-        try:
-            self._ctx = self._pw.chromium.launch_persistent_context(channel="chrome", **common)
-            self.log.info("使用系统 Chrome 内核")
-        except Exception as exc:
-            self.log.warn("Chrome 启动失败（%s），改试 Microsoft Edge 内核" % exc)
+        started = False
+        bundled = bundled_chromium()
+        if bundled:
             try:
-                self._ctx = self._pw.chromium.launch_persistent_context(channel="msedge", **common)
-                self.log.info("使用系统 Edge 内核")
-            except Exception as exc2:
-                self.log.warn("Edge 也启动失败（%s），改试 Playwright 内置 Chromium" % exc2)
-                self._ctx = self._pw.chromium.launch_persistent_context(**common)
+                self._ctx = self._pw.chromium.launch_persistent_context(
+                    executable_path=bundled, **common)
+                self.log.info("使用内置 Chromium 内核（本机不需要装 Chrome）")
+                started = True
+            except Exception as exc:
+                self.log.warn("内置 Chromium 启动失败（%s），改试系统浏览器" % exc)
+
+        if not started:
+            try:
+                self._ctx = self._pw.chromium.launch_persistent_context(channel="chrome", **common)
+                self.log.info("使用系统 Chrome 内核")
+            except Exception as exc:
+                self.log.warn("Chrome 启动失败（%s），改试 Microsoft Edge 内核" % exc)
+                try:
+                    self._ctx = self._pw.chromium.launch_persistent_context(channel="msedge", **common)
+                    self.log.info("使用系统 Edge 内核")
+                except Exception as exc2:
+                    self.log.warn("Edge 也启动失败（%s），改试 Playwright 内置 Chromium" % exc2)
+                    self._ctx = self._pw.chromium.launch_persistent_context(**common)
 
         self._ctx.add_init_script(
             "Object.defineProperty(navigator,'webdriver',{get:()=>undefined});"

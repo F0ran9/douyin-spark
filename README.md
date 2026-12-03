@@ -79,10 +79,18 @@
 
 到 [Releases](https://github.com/F0ran9/douyin-spark/releases/latest) 下载最新的 `DouyinSpark.exe`，**放到一个单独的文件夹里**，双击运行（下下来想改名成「抖音续火花.exe」也可以，不影响）。
 
-- 单文件绿色版，内置浏览器驱动，不需要装 Python。
+- 单文件绿色版（约 54 MB），内置浏览器驱动，不需要装 Python。
 - 会用到你电脑上的 Chrome；没装 Chrome 会自动退到 Microsoft Edge（Win10/11 自带）。
 - 首次运行会在 exe 同目录自动生成 `config.json`、`data\`、`logs\`；目录不可写时落到 `%LOCALAPPDATA%\DouyinSpark`。
 - 程序没做数字签名，Windows 可能提示「未知发布者」，点「更多信息 → 仍要运行」，或把文件夹加进杀软白名单。
+
+**零依赖版（连 Chrome/Edge 都不需要）**：仓库里另有打包脚本 `app-bundle.spec`，把 Playwright 的 Chromium 一起打进 `_internal`，产出文件夹版（约 600 MB，压缩后约 230 MB）。启动时优先用内置 Chromium，找不到才退回系统浏览器：
+
+```powershell
+.venv\Scripts\pyinstaller.exe app-bundle.spec --noconfirm --clean --distpath dist_bundle
+```
+
+分发时把整个 `抖音续火花` 文件夹压成 zip，对方解压后双击 exe 即可，`exe` 和 `_internal` 必须放在一起。
 
 **发给朋友用**：直接把 exe 发过去就行（微信/QQ 传文件、或打包成 zip）。对方拿到后自己扫码登录自己的抖音号——登录态不会跟着 exe 走，你的好友名单也不在 exe 里，各用各的。
 
