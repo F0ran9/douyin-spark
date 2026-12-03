@@ -20,8 +20,8 @@ DEFAULT_CONFIG = {
         "window_end": "23:00",
         "fixed_time": "09:30",
         "max_per_day": 20,
-        "min_interval_sec": 25,
-        "max_interval_sec": 70,
+        "min_interval_sec": 6,     # 两位好友之间的随机等待下限（秒），越小越快
+        "max_interval_sec": 14,    # 上限（秒）。太短容易被抖音限流，建议不低于 5
         "retry_times": 2,
         "retry_delay_sec": 90,
         "skip_if_sent": True,

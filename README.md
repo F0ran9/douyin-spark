@@ -52,7 +52,7 @@
 核心功能点：固定时刻 / 纯手动
 功能详细说明：也可以固定每天 `09:30`，或只在点按钮时执行。
 核心功能点：每日上限与间隔
-功能详细说明：默认每天最多 20 人、每人之间随机间隔 25~70 秒、当天发过的自动跳过。
+功能详细说明：默认每天最多 20 人、每人之间随机间隔 6~14 秒（界面可改，最小 2 秒）、当天发过的自动跳过；没发成功的只等 1.5~3 秒就换下一位，不拖时间。
 
 模块分类：稳定性
 核心功能点：单实例锁
@@ -129,7 +129,7 @@ python -m venv .venv
 | `schedule.window_start` / `window_end` | `08:30` / `23:00` | 随机窗口 |
 | `schedule.fixed_time` | `09:30` | 固定模式的时间点 |
 | `schedule.max_per_day` | `20` | 每天最多发几个人 |
-| `schedule.min_interval_sec` / `max_interval_sec` | `25` / `70` | 每人之间的随机间隔 |
+| `schedule.min_interval_sec` / `max_interval_sec` | `6` / `14` | 成功发送后到下一个人的随机间隔（秒），越小越快；低于 5 秒有被限流 / 风控的风险 |
 | `schedule.retry_times` / `retry_delay_sec` | `2` / `90` | 单个人失败的重试次数与间隔 |
 | `schedule.skip_if_sent` | `true` | 当天已经发过的人跳过 |
 | `message.templates` | 4 条 | 文案模板，随机选一条；支持 `{date}` `{days}` `{emoji}` |

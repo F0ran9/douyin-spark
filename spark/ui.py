@@ -348,8 +348,8 @@ class SparkApp:
         self.var_we.set(s.get("window_end", "23:00"))
         self.var_fixed.set(s.get("fixed_time", "09:30"))
         self.var_max.set(str(s.get("max_per_day", 20)))
-        self.var_imin.set(str(s.get("min_interval_sec", 25)))
-        self.var_imax.set(str(s.get("max_interval_sec", 70)))
+        self.var_imin.set(str(s.get("min_interval_sec", 6)))
+        self.var_imax.set(str(s.get("max_interval_sec", 14)))
         self.var_retry.set(str(s.get("retry_times", 2)))
         self.var_retry_wait.set(str(s.get("retry_delay_sec", 90)))
         self.var_skip.set(bool(s.get("skip_if_sent", True)))
@@ -379,8 +379,8 @@ class SparkApp:
         s["window_end"] = self.var_we.get().strip()
         s["fixed_time"] = self.var_fixed.get().strip()
         for key, var, lo, hi in (("max_per_day", self.var_max, 1, 200),
-                                 ("min_interval_sec", self.var_imin, 5, 3600),
-                                 ("max_interval_sec", self.var_imax, 6, 3600),
+                                 ("min_interval_sec", self.var_imin, 2, 3600),
+                                 ("max_interval_sec", self.var_imax, 3, 3600),
                                  ("retry_times", self.var_retry, 0, 5),
                                  ("retry_delay_sec", self.var_retry_wait, 5, 3600)):
             try:

@@ -1073,10 +1073,18 @@ def run_batch(base_dir, cfg, store, logger, only_ids=None, force=False, headless
                     pass
 
             if idx != len(plan) - 1:
-                gap = engine.rng.uniform(float(sched.get("min_interval_sec", 25)),
-                                         float(sched.get("max_interval_sec", 70)))
-                logger.info("等待 %.0f 秒后处理下一位…" % gap)
-                time.sleep(gap)
+                if ok:
+                    lo = float(sched.get("min_interval_sec", 6))
+                    hi = float(sched.get("max_interval_sec", 14))
+                    if hi < lo:
+                        hi = lo
+                    gap = engine.rng.uniform(lo, hi)
+                    logger.info("等待 %.0f 秒后处理下一位…" % gap)
+                    time.sleep(gap)
+                else:
+                    gap = engine.rng.uniform(1.5, 3.0)
+                    logger.info("这位没发成功，等 %.1f 秒换下一位…" % gap)
+                    time.sleep(gap)
     except LoginRequired as exc:
         logger.error("执行中断，登录态失效：%s" % exc)
         summary["login_required"] = True
