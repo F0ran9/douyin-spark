@@ -1,0 +1,36 @@
+{
+  "account": {
+    "profile": "default",
+    "headless": true,
+    "chat_url": "https://www.douyin.com/chat"
+  },
+  "schedule": {
+    "mode": "window",
+    "window_start": "08:30",
+    "window_end": "23:00",
+    "fixed_time": "09:30",
+    "max_per_day": 20,
+    "min_interval_sec": 25,
+    "max_interval_sec": 70,
+    "retry_times": 2,
+    "retry_delay_sec": 90,
+    "skip_if_sent": true
+  },
+  "message": {
+    "templates": [
+      "来啦，今天也续上火花～",
+      "打卡续火花，{date}",
+      "火花别断呀，都 {days} 天咯",
+      "在吗，续个火花"
+    ],
+    "append_days": false
+  },
+  "engine": {
+    "search_wait_ms": 2500,
+    "type_delay_ms": 60,
+    "send_by_enter": true,
+    "login_timeout_sec": 300,
+    "slow_mo_ms": 0
+  },
+  "friends": []
+}

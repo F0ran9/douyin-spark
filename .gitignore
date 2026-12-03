@@ -1,0 +1,33 @@
+# ---- 运行数据（绝对不要提交：含登录态、好友名单、聊天记录）----
+/config.json
+/data/
+/logs/
+dist/
+dist_new/
+build/
+*.spec.bak
+
+# ---- 运行/打包残留 ----
+__pycache__/
+*.py[cod]
+*.log
+*.tmp
+_*.txt
+
+# ---- 环境 ----
+.venv/
+venv/
+env/
+.Python
+
+# ---- 编辑器 / 系统 ----
+.idea/
+.vscode/
+*.suo
+*.user
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# ---- 面向最终用户的说明（随 exe 分发，不随源码走）----
+/使用说明.txt
