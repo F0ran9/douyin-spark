@@ -112,6 +112,41 @@ class StateStore:
         with self._lock:
             return dict(self.state["runs"].get(day) or {})
 
+    # ---------------- 登录失效提醒 ----------------
+    def ever_sent(self) -> bool:
+        """历史上有没有成功发送过（用来区分「登录过期」和「从未登录」）。"""
+        with self._lock:
+            for rec in (self.state.get("history") or []):
+                if rec.get("ok"):
+                    return True
+            for run in (self.state.get("runs") or {}).values():
+                if int((run or {}).get("sent", 0)) > 0:
+                    return True
+            return False
+
+    def mark_login_expired(self, reason: str = "", source: str = "") -> dict:
+        from datetime import datetime
+        info = {
+            "ts": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "reason": (reason or "")[:200],
+            "source": source or "",
+            "ever_sent": self.ever_sent(),
+        }
+        with self._lock:
+            self.state["login_alert"] = info
+            self.save()
+        return dict(info)
+
+    def login_expired_info(self) -> dict | None:
+        with self._lock:
+            info = self.state.get("login_alert")
+            return dict(info) if isinstance(info, dict) else None
+
+    def clear_login_expired(self) -> None:
+        with self._lock:
+            if self.state.pop("login_alert", None) is not None:
+                self.save()
+
 
 def ensure_friend_ids(friends: list) -> list:
     for f in friends:

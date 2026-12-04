@@ -75,6 +75,8 @@ def main() -> int:
                         help="试运行：只定位会话并填入文案，不真正发送")
     parser.add_argument("--list-conversations", action="store_true",
                         help="列出抖音会话列表（只读，不发送）")
+    parser.add_argument("--no-alert", action="store_true",
+                        help="登录失效时不弹窗/不发通知（只看日志和退出码）")
     args = parser.parse_args()
 
     cfg, store, logger = bootstrap()
@@ -106,11 +108,13 @@ def main() -> int:
             engine.goto_chat()
             if engine.is_logged_in():
                 logger.info("登录状态：已登录")
+                store.clear_login_expired()
                 return 0
             logger.warn("登录状态：未登录")
             if args.login:
                 engine.wait_login()
                 logger.info("登录成功")
+                store.clear_login_expired()
                 return 0
             return 2
         except LoginRequired as exc:
@@ -147,6 +151,14 @@ def main() -> int:
         store.touch_run(status=status)
         logger.info("完成：成功 %d，失败 %d，跳过 %d" % (
             len(summary["sent"]), len(summary["failed"]), len(summary["skipped"])))
+        if summary["login_required"]:
+            notify_cfg = cfg.get("notify") or {}
+            from spark.notify import alert_login_expired
+            alert_login_expired(
+                STORE, store, logger, source="命令行/计划任务",
+                popup=bool(notify_cfg.get("popup", True)) and not args.no_alert,
+                silent=(not bool(notify_cfg.get("login_expired", True))) or bool(args.no_alert),
+            )
         return 0 if not (summary["login_required"] or summary.get("structure_error")) else 2
 
     # 默认：图形界面

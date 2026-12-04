@@ -63,6 +63,8 @@
 功能详细说明：右侧深色日志区支持拖选、`Ctrl+C` / `Ctrl+A`、右键「复制选中 / 复制全部」，出错直接把日志贴出来。
 核心功能点：异常自觉上报
 功能详细说明：进程被杀、断电这类非正常退出会在下次启动时重置当日状态并写日志，避免「今天怎么没发」。
+核心功能点：登录失效提醒
+功能详细说明：登录态过期导致本轮一条都没发时，界面顶部立刻出红色横幅（带「去登录」按钮）、弹窗加提示音；计划任务后台跑则发 Windows 通知，通知不可用就退回 60 秒自动关闭的置顶弹窗。同时把「本轮未发送」记进 `data\state.json`，下次打开软件仍能看到横幅，直到重新登录成功才消失；弹窗同一天只弹一次。
 
 ---
 
@@ -142,6 +144,8 @@ python -m venv .venv
 | `schedule.skip_if_sent` | `true` | 当天已经发过的人跳过 |
 | `message.templates` | 4 条 | 文案模板，随机选一条；支持 `{date}` `{days}` `{emoji}` |
 | `message.append_days` | `false` | 是否把火花天数附在文案后面 |
+| `notify.login_expired` | `true` | 登录失效时是否提醒（界面横幅 + 弹窗 + 提示音） |
+| `notify.popup` | `true` | 计划任务 / 无界面运行时是否额外发系统通知（失败回退置顶弹窗） |
 | `engine.type_delay_ms` | `60` | 逐字键入的间隔（更快更容易被识别为机器） |
 | `engine.login_timeout_sec` | `300` | 等扫码的时长 |
 | `friends[]` | `[]` | 好友名单：`id` / `name`（须与抖音昵称完全一致）/ `note` / `enabled` |
@@ -162,6 +166,7 @@ python main.py --run-once --only 张三 李四   # 只给指定人发
 python main.py --run-once --force   # 忽略「今天已发过」，强制再发
 python main.py --run-once --dry-run --headless --only 张三
                                     # 试运行：定位会话 + 填文案，但不发送
+python main.py --run-once --no-alert # 登录失效时只写日志，不弹窗/不发通知
 ```
 
 `--dry-run` 是改选择器时最该用的命令：不会真的打扰任何人，只看能不能找到会话、能不能把字打进输入框。

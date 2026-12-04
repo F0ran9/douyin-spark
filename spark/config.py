@@ -26,6 +26,10 @@ DEFAULT_CONFIG = {
         "retry_delay_sec": 90,
         "skip_if_sent": True,
     },
+    "notify": {
+        "login_expired": True,     # 登录失效时：界面红色横幅 + 弹窗 + 提示音
+        "popup": True,             # 计划任务/无界面运行时额外弹系统通知（失败回退置顶弹窗）
+    },
     "message": {
         "templates": [
             "来啦，今天也续上火花～",

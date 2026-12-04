@@ -88,6 +88,7 @@ class SparkApp:
             self.scheduler.start()
 
         self.root.after(150, self._drain)  # 启动日志/事件泵（不调用它，界面日志永远不刷新）
+        self.root.after(400, self._check_login_alert)  # 上次若因登录失效失败，开机就提醒
 
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
 
@@ -118,7 +119,7 @@ class SparkApp:
                         arrowsize=12)
 
         # ---------------- 顶栏 ----------------
-        header = tk.Frame(self.root, bg=CARD)
+        self.header = header = tk.Frame(self.root, bg=CARD)
         header.pack(fill="x")
         bar = tk.Frame(header, bg=CARD)
         bar.pack(fill="x", padx=16, pady=10)
@@ -141,6 +142,16 @@ class SparkApp:
         self.btn_run.pack(side="right", padx=(8, 0))
         self.btn_save = _button(act, "保存设置", self._save_settings)
         self.btn_save.pack(side="right")
+
+        # ---------------- 登录失效横幅（默认隐藏，出现时插在顶栏下面） ----------------
+        self.banner = tk.Frame(self.root, bg="#b3261e")
+        self.banner_text = tk.Label(self.banner, text="", bg="#b3261e", fg="#ffffff",
+                                    font=(FONT, 9, "bold"), anchor="w", justify="left")
+        self.banner_text.pack(side="left", padx=14, pady=8, fill="x", expand=True)
+        _button(self.banner, "去登录", self._login, "primary").pack(
+            side="right", padx=(8, 12), pady=6)
+        _button(self.banner, "知道了", self._hide_login_banner).pack(
+            side="right", padx=(0, 4), pady=6)
 
         tk.Frame(self.root, bg=BORDER, height=1).pack(fill="x")
 
@@ -228,6 +239,7 @@ class SparkApp:
         self.var_retry_wait = tk.StringVar()
         self.var_skip = tk.BooleanVar()
         self.var_headless = tk.BooleanVar()
+        self.var_alert = tk.BooleanVar()
 
         fields = [
             ("执行模式", "combo", self.var_mode, list(MODE_LABELS.keys())),
@@ -257,6 +269,8 @@ class SparkApp:
         ttk.Checkbutton(opts, text="今日已发送过则跳过", variable=self.var_skip,
                         style="Card.TCheckbutton").pack(side="left")
         ttk.Checkbutton(opts, text="后台静默发送（不弹浏览器窗口）", variable=self.var_headless,
+                        style="Card.TCheckbutton").pack(side="left", padx=(18, 0))
+        ttk.Checkbutton(opts, text="登录失效时提醒", variable=self.var_alert,
                         style="Card.TCheckbutton").pack(side="left", padx=(18, 0))
 
         msg = tk.Frame(card, bg=CARD)
@@ -354,6 +368,7 @@ class SparkApp:
         self.var_retry_wait.set(str(s.get("retry_delay_sec", 90)))
         self.var_skip.set(bool(s.get("skip_if_sent", True)))
         self.var_headless.set(bool(self.cfg["account"].get("headless", False)))
+        self.var_alert.set(bool((self.cfg.get("notify") or {}).get("login_expired", True)))
         self.txt_msg.delete("1.0", "end")
         self.txt_msg.insert("1.0", "\n".join(m.get("templates", [])))
 
@@ -392,6 +407,7 @@ class SparkApp:
             s["max_interval_sec"] = s["min_interval_sec"] + 5
         s["skip_if_sent"] = bool(self.var_skip.get())
         self.cfg["account"]["headless"] = bool(self.var_headless.get())
+        self.cfg.setdefault("notify", {})["login_expired"] = bool(self.var_alert.get())
 
         templates = [line.strip() for line in self.txt_msg.get("1.0", "end").splitlines() if line.strip()]
         self.cfg["message"]["templates"] = templates or ["来啦，续个火花～"]
@@ -768,6 +784,11 @@ class SparkApp:
             else:
                 engine.wait_login()
                 self.logger.info("登录完成，可以开始自动续火花")
+            try:
+                self.store.clear_login_expired()
+            except Exception:
+                pass
+            self.q.put(("login_ok", None))
             check = engine.selfcheck()
             if check.get("ready"):
                 self.logger.info("页面自检通过：可见会话 %d 条" % check.get("conversations", 0))
@@ -810,6 +831,12 @@ class SparkApp:
             self.logger.error("页面结构变化导致本轮中止：请运行 tools\\probe.py --visible 并把输出发给开发者")
         if summary["login_required"]:
             self.logger.error("本轮因登录态失效未执行，请点击「登录 / 检测登录」重新扫码")
+            try:
+                info = self.store.mark_login_expired(reason="本轮登录态失效，未发送任何消息",
+                                                     source=source or "手动")
+            except Exception:
+                info = {"ever_sent": True}
+            self.q.put(("login_expired", info))
         self.store.touch_run(status=status, finished=datetime.now().strftime("%H:%M:%S"))
         self.logger.step("本轮结束：成功 %d 人，失败 %d 人，跳过 %d 人" % (
             len(summary["sent"]), len(summary["failed"]), len(summary["skipped"])))
@@ -829,6 +856,57 @@ class SparkApp:
             return
         self.store.touch_run(status="running")
         self._spawn(self._run_worker, [], False, "schedule")
+
+    # ================= 登录失效提醒 =================
+    def _show_login_banner(self, text: str):
+        self.banner_text.config(text=text)
+        if not self.banner.winfo_ismapped():
+            self.banner.pack(fill="x", after=self.header)
+
+    def _hide_login_banner(self):
+        self.banner.pack_forget()
+
+    def _check_login_alert(self):
+        """启动时若状态里还挂着「登录失效」，直接把横幅拉出来。"""
+        try:
+            info = self.store.login_expired_info()
+        except Exception:
+            info = None
+        if not info:
+            return
+        ts = info.get("ts") or "上次执行"
+        if info.get("ever_sent"):
+            text = "⚠ 上次自动执行时登录已过期，没有发出任何消息（%s）· 请点「去登录」重新扫码" % ts
+        else:
+            text = "⚠ 上次自动执行时还没登录抖音（%s）· 请点「去登录」扫码" % ts
+        self._show_login_banner(text)
+
+    def _on_login_expired(self, info: dict):
+        """worker 线程只投递事件，横幅/弹窗都在主线程做。"""
+        ever = bool(info.get("ever_sent", True))
+        if ever:
+            text = "⚠ 登录已过期：本轮没有发出任何消息，火花可能中断 · 请点「去登录」重新扫码"
+        else:
+            text = "⚠ 还没登录抖音：本轮没有发出任何消息 · 请点「去登录」扫码"
+        self._show_login_banner(text)
+        try:
+            from .notify import beep
+            beep()
+        except Exception:
+            pass
+        if not bool((self.cfg.get("notify") or {}).get("login_expired", True)):
+            return
+        key = datetime.now().strftime("%Y-%m-%d")
+        if getattr(self, "_alert_date", "") == key:
+            return           # 同一天只弹一次，避免每轮定时都糊一脸
+        self._alert_date = key
+        from .notify import login_expired_text
+        try:
+            sent_today = int(self.store.run_info().get("sent", 0) or 0)
+        except Exception:
+            sent_today = 0
+        title, body = login_expired_text(ever, sent_today)
+        messagebox.showwarning(title, body + "\n\n（本次提醒每天只弹一次，横幅会一直保留到登录成功）")
 
     # ================= 状态刷新 =================
     def _refresh_status(self):
@@ -883,6 +961,10 @@ class SparkApp:
                     self._release()
                 elif kind == "due":
                     self._handle_due(payload)
+                elif kind == "login_expired":
+                    self._on_login_expired(payload)
+                elif kind == "login_ok":
+                    self._hide_login_banner()
                 elif kind == "import_list":
                     self._show_import_dialog(payload)
                 elif kind == "import_error":
